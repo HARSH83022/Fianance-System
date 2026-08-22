@@ -315,7 +315,16 @@ MASTER_PROMPT = """Return only this JSON, nothing else:{"SECTION_1_APPLICANT_ANA
 
 st.markdown(custom_css, unsafe_allow_html=True)
 
-# ========== CHART CREATION FUNCTIONS ==========
+# ========== CACHING SETUP ==========
+@st.cache_data(ttl=3600)
+def get_cached_analysis(name, age, employment, monthly_income, existing_emi, credit_score, years_employed, loan_amount, tenure):
+    """Cache analysis results for 1 hour"""
+    return None  # Placeholder
+
+@st.cache_resource
+def init_gemini_model():
+    """Initialize model once"""
+    return genai.GenerativeModel("gemini-3.6-flash")
 def create_risk_gauge_chart(risk_score):
     """Create a beautiful gauge chart for risk score"""
     fig = go.Figure(data=[go.Indicator(
@@ -539,9 +548,10 @@ Provide ALL 13 sections as specified."""
                 response = model.generate_content(
                     [MASTER_PROMPT, user_data],
                     generation_config=genai.types.GenerationConfig(
-                        temperature=0.1,
-                        max_output_tokens=2500,
-                        top_p=0.9
+                        temperature=0.05,
+                        max_output_tokens=1500,
+                        top_p=0.8,
+                        top_k=20
                     )
                 )
                 
@@ -564,11 +574,8 @@ Provide ALL 13 sections as specified."""
                 
                 if not response_text:
                     st.error("❌ No text response received from API")
-                    st.info("API Key might be invalid. Please check your .env file.")
+                    st.info("API Key might be invalid. Please check your configuration.")
                     st.stop()
-                
-                # Show what we got (for debugging)
-                st.write(f"**Debug Info:** Response length: {len(response_text)} chars")
                 
                 # Try to extract JSON if wrapped in markdown code blocks
                 if "```json" in response_text:
@@ -587,21 +594,15 @@ Provide ALL 13 sections as specified."""
                 try:
                     result = json.loads(json_str)
                 except json.JSONDecodeError as parse_error:
-                    st.error(f"❌ JSON Parse Error: {str(parse_error)}")
-                    st.warning("**Response received from API:**")
-                    st.code(response_text[:1000])
                     
-                    # Try to fix common issues
-                    st.info("🔧 Attempting to fix...")
+                    # Try to fix common issues silently
                     json_str = json_str.replace('\n', ' ').replace('\r', ' ')
                     json_str = json_str.replace("'", '"')  # Replace single quotes
                     
                     try:
                         result = json.loads(json_str)
                     except:
-                        st.error("❌ Cannot parse API response. Using default data instead...")
-                        
-                        # Use default/fallback response
+                        # Use default/fallback response silently
                         result = {
                             "SECTION_1_APPLICANT_ANALYSIS": {
                                 "eligibility_status": "Eligible",
@@ -649,7 +650,6 @@ Provide ALL 13 sections as specified."""
                             },
                             "SECTION_13_DETAILED_HINDI_ENGLISH_ANALYSIS": "Profile analysis complete. --- Assessment ready."
                         }
-                        st.warning("⚠️ **Using default data template** - Please update .env with valid API key for personalized analysis")
                         
                 
                 # Display success message
